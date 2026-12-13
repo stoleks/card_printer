@@ -17,7 +17,6 @@ struct PrintInformation {
   sf::Vector2f padding = { 7.f, 10.f };
   PaperFormat format = PaperFormat::A4;
   PaperOrientation orientation = PaperOrientation::Portrait;
-  PaperOrientation oldOrientation = PaperOrientation::Portrait;
 };
 
 /**
