@@ -6,6 +6,5 @@ Reorganize how card editor work :
   - Add gui texture in the texture collage for that
 - automatically compute a reasonable position for cards in the render window ;
   - should be done with the fusion of gui texture and cards texture
-- reorganize code to have card editor and printer in their own classes ;
 - add a droplist under the text for texture selection with all the available textures (the one in the images folder) ;
 - merge CardFingerPrint and CardElements

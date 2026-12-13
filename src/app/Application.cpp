@@ -90,7 +90,7 @@ void Application::loadCardsGui ()
   spdlog::info ("Set gui for cards printing");
   app.cardPrint.initialize (*m_cardFont, *m_cardTexture, m_cardAtlas, m_window);
   app.cardPrint.setStyle (app.style);
-  m_baseShift = app.layout.get <sf::Vector2f> ("cardsShift");
+  printer.baseShift = app.layout.get <sf::Vector2f> ("cardsShift");
 }
 
 ////////////////////////////////////////////////////////////
@@ -161,12 +161,12 @@ void Application::update (const sf::Time& dt)
     if (m_activeMenu == Scenes::CardPrint) {
       // set cards zoom
       auto view = m_window.getDefaultView ();
-      view.zoom (m_zoom);
+      view.zoom (printer.zoom);
       app.cardGui.setView (view);
       // card printer menu
-      cardPrinter ();
+      printer.menu (app, editor, files);
       // display cards as they will be printed
-      displayCardsInLattice (app.cardGui);
+      printer.displayCardsInLattice (app.cardGui, app, editor);
     }
     app.gui.endWindow ();
   } // main window

@@ -1,7 +1,6 @@
 #pragma once
 
 #include <memory>
-#include <PDFWriter.h>
 #include <SFML/System/Clock.hpp>
 
 #include "app/FilesData.h"
@@ -27,9 +26,8 @@ public:
   void generateTexture ();
   void loadCardsData ();
 public:
-  PagePrint page;
-  CardsPrint cards = {};
   CardEditor editor = {};
+  CardPrinter printer = {};
   ProjectSelection projects = {};
   CommonAppData app = {};
   Files files = {};
@@ -38,32 +36,6 @@ private:
   void setWindowsWidth (); 
   // close or concatene texture
   void options ();
-  
-  // Print cards to a pdf
-  void cardPrinter ();
-  // Choose render options (orientation, size of cards, etc.)
-  void renderOptions ();
-  // choose card format and if cards are printed double-sided
-  void chooseCardsFormat ();
-  
-  // pdf export
-  void exportCardsToPdf ();
-  // print all pages
-  void printAllPages ();
-  // print a page to pdf
-  void printPage (const std::string& path, const bool verso = false);
-  // draw cards on a image
-  bool drawCards (const std::string& path, const bool verso = false);
-  // display all cards in a regular lattice
-  void displayCardsInLattice (
-      sgui::Gui& gui,
-      const uint32_t pageIndex = 0u,
-      const bool onScreen = true,
-      const bool verso = false);
-  // compute cards positions in a lattice that fit on the page dimension
-  void computeLattice ();
-  // update page orientation if required
-  void updateCameraForOrientation ();
 private:
   // resources
   sf::RenderWindow& m_window;
@@ -76,15 +48,6 @@ private:
   sgui::TextureAtlas m_cardAtlas;
   // for menu
   Scenes m_activeMenu = Scenes::ProjectSelection;
-  // for printing
-  bool m_isPrinting = false;
-  uint32_t m_pageIndex = 0u;
-  float m_zoom = 1.5f;
-  sf::Vector2f m_cardsShift = {};
-  sf::Vector2f m_baseShift = {4.f, 7.f};
-  std::unique_ptr <PDFWriter> m_pdfWriter;
-  sf::Clock m_clock;
-  sf::Clock m_totalTime;
 };
 
 /**

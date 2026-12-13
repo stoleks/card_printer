@@ -16,45 +16,48 @@
 #include "scenes/CardPrinter.h"
 
 ////////////////////////////////////////////////////////////
-void Application::cardPrinter ()
+void CardPrinter::menu (
+  CommonAppData& app,
+  CardEditor& editor,
+  const Files& files)
 {
   if (app.gui.beginWindow (app.layout.get <sgui::Window> ("editionMenu"))) {
     // print cards
-    exportCardsToPdf ();
+    exportCardsToPdf (app, editor, files);
     // formats selection and print options
-    chooseCardsFormat ();
-    renderOptions ();
+    chooseCardsFormat (app);
+    renderOptions (app);
     app.gui.endWindow ();
   }
 }
 
 ////////////////////////////////////////////////////////////
-void Application::renderOptions ()
+void CardPrinter::renderOptions (CommonAppData& app)
 {
   // set zoom for card gui
-  const auto zoomText = format (app.texts.get ("zoomValue"), ICON_FA_MAGNIFYING_GLASS, m_zoom);
-  app.gui.slider (m_zoom, 0.5f, 3.f, {.description = zoomText});
-  const auto shiftText = format (app.texts.get ("baseShift"), m_baseShift.x, m_baseShift.y);
-  app.gui.inputVector2 (m_baseShift, {.description = shiftText});
-  m_cardsShift = m_zoom * app.gui.textHeight () * m_baseShift;
+  const auto zoomText = format (app.texts.get ("zoomValue"), ICON_FA_MAGNIFYING_GLASS, zoom);
+  app.gui.slider (zoom, 0.5f, 3.f, {.description = zoomText});
+  const auto shiftText = format (app.texts.get ("baseShift"), baseShift.x, baseShift.y);
+  app.gui.inputVector2 (baseShift, {.description = shiftText});
+  m_cardsShift = zoom * app.gui.textHeight () * baseShift;
   app.gui.separation ();
 
   // resolution app.texts.get ("cardResolution")
-  auto& resolution = page.resolution;
+  auto& resolution = m_page.resolution;
   const auto resolutionText = format (app.texts.get ("cardRes"), resolution);
   app.gui.slider (resolution, 75.f, 300.f, {.description = resolutionText});
   app.gui.inputNumber (resolution);
   resolution = std::round (resolution);
 
   // card padding
-  app.gui.text (format (app.texts.get ("cardPadding"), cards.padding.x, cards.padding.y));
+  app.gui.text (format (app.texts.get ("cardPadding"), m_lattice.padding.x, m_lattice.padding.y));
   auto optimalWidth = 0.f;
-  const auto initialPadding = cards.padding;
-  app.gui.slider (cards.padding.x, 0.f, 3.f);
+  const auto initialPadding = m_lattice.padding;
+  app.gui.slider (m_lattice.padding.x, 0.f, 3.f);
   optimalWidth += app.gui.lastSpacing ().x;
   app.gui.sameLine ();
-  app.gui.slider (cards.padding.y, 0.f, 3.f, {.description = app.texts.get ("cardPaddingLegend")});
-  const auto paddingDifference = initialPadding - cards.padding;
+  app.gui.slider (m_lattice.padding.y, 0.f, 3.f, {.description = app.texts.get ("cardPaddingLegend")});
+  const auto paddingDifference = initialPadding - m_lattice.padding;
   if (paddingDifference.lengthSquared () > 0.01f) {
     computeLattice ();
   }
@@ -62,26 +65,26 @@ void Application::renderOptions ()
   app.optimalMenuWidth = optimalWidth / app.windowWidth;
 
   // page padding
-  const auto pagePadding = pixelToMillim (page.padding, page.resolution);
+  const auto pagePadding = pixelToMillim (m_page.padding, m_page.resolution);
   app.gui.text (format (app.texts.get ("pagePadding"), pagePadding.x, pagePadding.y));
-  const auto pageSize = sf::Vector2u (computePageSize (page));
+  const auto pageSize = sf::Vector2u (computePageSize ());
   app.gui.text (format (app.texts.get ("pageSize"), pageSize.x, pageSize.y));
 }
 
 ////////////////////////////////////////////////////////////
-void Application::chooseCardsFormat ()
+void CardPrinter::chooseCardsFormat (CommonAppData& app)
 {
   // recto verso ?
-  app.gui.checkBox (cards.isRectoVerso, {.description = app.texts.get ("printBack")});
+  app.gui.checkBox (m_isRectoVerso, {.description = app.texts.get ("printBack")});
 
   // choose paper orientation
   if (app.gui.button (format (app.texts.get ("rotatePage"), ICON_FA_ROTATE))) {
-    if (page.orientation == PaperOrientation::Landscape) {
-      page.orientation = PaperOrientation::Portrait;
+    if (m_page.orientation == PaperOrientation::Landscape) {
+      m_page.orientation = PaperOrientation::Portrait;
     } else {
-      page.orientation = PaperOrientation::Landscape;
+      m_page.orientation = PaperOrientation::Landscape;
     }
-    updateCameraForOrientation ();
+    updateCameraForOrientation (app);
   }
 
   // cards' format selection
@@ -89,8 +92,8 @@ void Application::chooseCardsFormat ()
   app.gui.setAnchor ();
   app.gui.sameLine ();
   const auto formatName = app.gui.comboBox (app.formatNames);
-  if (cards.format != PaperFormatNames.at (formatName)) {
-    cards.format = PaperFormatNames.at (formatName);
+  if (m_lattice.format != PaperFormatNames.at (formatName)) {
+    m_lattice.format = PaperFormatNames.at (formatName);
     computeLattice ();
   }
   app.gui.backToAnchor ();
@@ -98,23 +101,30 @@ void Application::chooseCardsFormat ()
 }
 
 ////////////////////////////////////////////////////////////
-void Application::exportCardsToPdf ()
+void CardPrinter::exportCardsToPdf (
+  CommonAppData& app,
+  CardEditor& editor,
+  const Files& files)
 {
   if (app.gui.button (format (app.texts.get ("print"), ICON_FA_FILE_PDF))) {
     if (!m_isPrinting) {
       m_isPrinting = true;
       m_pageIndex = 0u;
+      // we need this to print the right amount of cards
       editor.cardsCount = editor.cards.view <const CardElements, const CardIdentifier> ().size_hint ();
     }
   }
   app.gui.sameLine ();
-  app.gui.progressBar (cards.advancement);
-  printAllPages ();
+  app.gui.progressBar (m_advancement);
+  printAllPages (app, editor, files);
   app.gui.separation ();
 }
 
 ////////////////////////////////////////////////////////////
-void Application::printAllPages ()
+void CardPrinter::printAllPages (
+  CommonAppData& app,
+  CardEditor& editor,
+  const Files& files)
 {
   // do nothing if we are not printing pages
   if (!m_isPrinting) return;
@@ -130,14 +140,16 @@ void Application::printAllPages ()
   }
 
   // draw page one by one with their back
-  printPage (path + std::to_string (2*m_pageIndex) + ".jpg");
-  if (cards.isRectoVerso) {
-    printPage (path + std::to_string (2*m_pageIndex + 1) + ".jpg", true);
+  printPage (app, editor, path + std::to_string (2*m_pageIndex) + ".jpg");
+  if (m_isRectoVerso) {
+    printPage (app, editor, path + std::to_string (2*m_pageIndex + 1) + ".jpg", true);
   }
   m_pageIndex++;
-  const auto cardsPerPage = cards.countPerPage.x * cards.countPerPage.y;
+
+  // display print advancement
+  const auto cardsPerPage = m_lattice.countPerPage.x * m_lattice.countPerPage.y;
   const uint32_t cardsPrinted = m_pageIndex * cardsPerPage;
-  cards.advancement = sgui::clamp (0.f, 1.f, static_cast<float> (cardsPrinted) / static_cast <float> (editor.cardsCount));
+  m_advancement = sgui::clamp (0.f, 1.f, static_cast<float> (cardsPrinted) / static_cast <float> (editor.cardsCount));
   spdlog::info ("Printing page {}, printed {}/{} cards", m_pageIndex, sgui::clamp (0u, editor.cardsCount, cardsPrinted), editor.cardsCount);
   
   // end pdf
@@ -150,12 +162,14 @@ void Application::printAllPages ()
 }
 
 ////////////////////////////////////////////////////////////
-void Application::printPage (
+void CardPrinter::printPage (
+  CommonAppData& app,
+  CardEditor& editor,
   const std::string& path,
   const bool verso)
 {
   // draw page and then print it on a pdf page
-  if (drawCards (path, verso)) {
+  if (drawCards (app, editor, path, verso)) {
     m_clock.restart ();
     // create a A4 page with the right orientation
     auto pdfPage = std::make_unique <PDFPage> ();
@@ -184,21 +198,23 @@ void Application::printPage (
 }
 
 ////////////////////////////////////////////////////////////
-bool Application::drawCards (
+bool CardPrinter::drawCards (
+  CommonAppData& app,
+  CardEditor& editor,
   const std::string& path,
   const bool verso)
 {
   // set-up cards and print them
-  auto& image = cards.image;
+  auto& image = m_image;
   app.cardPrint.setView (image.getDefaultView ());
   app.cardPrint.setStyle (app.style);
   app.cardPrint.setScreenSize (sf::Vector2f (image.getSize ()));
-  displayCardsInLattice (app.cardPrint, m_pageIndex, false, verso);
+  displayCardsInLattice (app.cardPrint, app, editor, m_pageIndex, false, verso);
 
   // draw cards on a texture
-  image.clear (sf::Color::White);
-  image.draw (app.cardPrint);
-  image.display ();
+  m_image.clear (sf::Color::White);
+  m_image.draw (app.cardPrint);
+  m_image.display ();
 
   // print cards to an image
   m_clock.restart ();
@@ -208,14 +224,16 @@ bool Application::drawCards (
 }
 
 ////////////////////////////////////////////////////////////
-void Application::displayCardsInLattice (
+void CardPrinter::displayCardsInLattice (
   sgui::Gui& gui,
+  CommonAppData& app,
+  CardEditor& editor,
   const uint32_t pageIndex,
   const bool onScreen,
   const bool verso)
 {
   // go to first card skipping model
-  const auto firstCardIndex = cards.countPerPage.x * cards.countPerPage.y * pageIndex;
+  const auto firstCardIndex = m_lattice.countPerPage.x * m_lattice.countPerPage.y * pageIndex;
   ::goToCard (editor.activeCard, editor.cards, firstCardIndex);
   const auto firstCard = editor.activeCard;
 
@@ -229,9 +247,9 @@ void Application::displayCardsInLattice (
     shift = app.gui.cursorPosition () - m_cardsShift;
   }
   // draw cards
-  const auto cardSize = cardSizeInPixel (cards.format, page.resolution);
+  const auto cardSize = cardSizeInPixel (m_lattice.format, m_page.resolution);
   // cards position can be either recto or verso
-  const auto& cardsPositions = verso ? cards.versoPositions : cards.rectoPositions;
+  const auto& cardsPositions = verso ? m_lattice.versoPositions : m_lattice.rectoPositions;
   auto& parts = editor.cards.get <GraphicalParts> (editor.cardModel);
   for (const auto& cardPos : cardsPositions) {
     // check that we are not looping back to the start of the deck
@@ -244,7 +262,7 @@ void Application::displayCardsInLattice (
       .isVisible = false,
       .isScrollable = false
     });
-    editor.cards.get <CardFormat> (editor.activeCard).size = cards.format;
+    editor.cards.get <CardFormat> (editor.activeCard).size = m_lattice.format;
     // draw card decorations
     gui.beginPanel (cardPanel);
     ::drawCardDecoration (gui, editor.cards, parts, editor.activeCard, app.texts, verso);
@@ -260,37 +278,37 @@ void Application::displayCardsInLattice (
 }
 
 ////////////////////////////////////////////////////////////
-void Application::computeLattice ()
+void CardPrinter::computeLattice ()
 {
   // Initialize render texture and compute page size
-  const auto pageSize = computePageSize (page);
-  if (!cards.image.resize (sf::Vector2u (pageSize))) {
+  const auto pageSize = computePageSize ();
+  if (!m_image.resize (sf::Vector2u (pageSize))) {
     spdlog::warn ("Failed to initialize render texture");
   }
 
   // compute card size, their orientations are always in portrait
-  const auto cardSize = cardSizeInPixel (cards.format, page.resolution);
-  const auto cardPadding = millimToPixel (cards.padding, page.resolution);
+  const auto cardSize = cardSizeInPixel (m_lattice.format, m_page.resolution);
+  const auto cardPadding = millimToPixel (m_lattice.padding, m_page.resolution);
 
   // compute page padding to center cards
-  cards.countPerPage = sf::Vector2u (pageSize.componentWiseDiv (cardSize + cardPadding));
-  const auto totalCardSize = sf::Vector2f (cards.countPerPage).componentWiseMul (cardSize + cardPadding) - cardPadding;
-  page.padding = 0.5f * (pageSize - totalCardSize);
+  m_lattice.countPerPage = sf::Vector2u (pageSize.componentWiseDiv (cardSize + cardPadding));
+  const auto totalCardSize = sf::Vector2f (m_lattice.countPerPage).componentWiseMul (cardSize + cardPadding) - cardPadding;
+  m_page.padding = 0.5f * (pageSize - totalCardSize);
 
   // clear previous cards
-  cards.rectoPositions.clear ();
-  cards.versoPositions.clear ();
+  m_lattice.rectoPositions.clear ();
+  m_lattice.versoPositions.clear ();
 
   // compute cards position according to padding
-  const auto topLeftPos = computeTextPosition (page);
-  const auto topRightPos = topLeftPos + sf::Vector2f {(cardSize.x + cardPadding.x)*(cards.countPerPage.x - 1u), 0.f};
+  const auto topLeftPos = computeTextPosition ();
+  const auto topRightPos = topLeftPos + sf::Vector2f {(cardSize.x + cardPadding.x)*(m_lattice.countPerPage.x - 1u), 0.f};
   const auto verticalShift = sf::Vector2f {0.f, cardSize.y + cardPadding.y};
   auto rectoLastPosition = topLeftPos;
   auto versoLastPosition = topRightPos;
-  for (auto i = 0u; i < cards.countPerPage.y; i++) {
-    for (auto j = 0u; j < cards.countPerPage.x; j++) {
-      cards.rectoPositions.push_back (rectoLastPosition);
-      cards.versoPositions.push_back (versoLastPosition);
+  for (auto i = 0u; i < m_lattice.countPerPage.y; i++) {
+    for (auto j = 0u; j < m_lattice.countPerPage.x; j++) {
+      m_lattice.rectoPositions.push_back (rectoLastPosition);
+      m_lattice.versoPositions.push_back (versoLastPosition);
       rectoLastPosition.x += cardSize.x + cardPadding.x;
       versoLastPosition.x -= cardSize.x + cardPadding.x;
     }
@@ -300,35 +318,35 @@ void Application::computeLattice ()
 }
 
 ////////////////////////////////////////////////////////////
-void Application::updateCameraForOrientation ()
+void CardPrinter::updateCameraForOrientation (CommonAppData& app)
 {
   // update page orientation
-  if (page.orientation == PaperOrientation::Landscape) {
-    m_zoom = 2.25f;
-    m_baseShift = {3.5f, 9.f};
+  if (m_page.orientation == PaperOrientation::Landscape) {
+    zoom = 2.25f;
+    baseShift = { 3.5f, 9.f };
   } else {
-    m_zoom = 1.5f;
-    m_baseShift = app.layout.get <sf::Vector2f> ("cardsShift");
+    zoom = 1.5f;
+    baseShift = app.layout.get <sf::Vector2f> ("cardsShift");
   }
 }
  
 ////////////////////////////////////////////////////////////
-sf::Vector2f computePageSize (const PagePrint& page)
+sf::Vector2f CardPrinter::computePageSize () const
 {
   // substract page padding and use the correct orientation
-  auto pageSize = millimToPixel (PaperFormatInMillimeter.at (page.format), page.resolution);
-  if (page.orientation == PaperOrientation::Landscape) {
+  auto pageSize = millimToPixel (PaperFormatInMillimeter.at (m_page.format), m_page.resolution);
+  if (m_page.orientation == PaperOrientation::Landscape) {
     std::swap (pageSize.x, pageSize.y);
   }
   return pageSize;
 }
 
 ////////////////////////////////////////////////////////////
-sf::Vector2f computeTextPosition (const PagePrint& page)
+sf::Vector2f CardPrinter::computeTextPosition () const
 {
   // use the correct orientation for padding
-  auto textPosition = page.padding;
-  if (page.orientation == PaperOrientation::Landscape) {
+  auto textPosition = m_page.padding;
+  if (m_page.orientation == PaperOrientation::Landscape) {
     std::swap (textPosition.x, textPosition.y);
   }
   return textPosition;
